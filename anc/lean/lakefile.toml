@@ -1,0 +1,6 @@
+name = "lawvere-quant"
+version = "0.1.0"
+defaultTargets = ["LawvereQuant"]
+
+[[lean_lib]]
+name = "LawvereQuant"

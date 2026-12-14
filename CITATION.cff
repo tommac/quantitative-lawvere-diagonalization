@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite the paper."
+title: "Quantitative Lawvere Diagonalization: Orbit-Capacity Minimax Laws, Automorphism Collapse, and Bounded-Collision Self-Reference"
+version: "1.0.0"
+repository-code: "https://github.com/tommac/quantitative-lawvere-diagonalization"
+license: CC-BY-4.0
+authors:
+  - family-names: "Maciejewski"
+    given-names: "Tom"
+    orcid: "https://orcid.org/0009-0004-5702-5302"
+doi: "10.5281/zenodo.25213784"
+keywords:
+  - "Lawvere fixed-point theorem"
+  - "diagonalization"
+  - "Kauffman eigenforms"
+  - "Hamming covering radius"
+  - "bounded-fiber endomorphisms"
+  - "Lean 4"
+  - "formal verification"
+preferred-citation:
+  type: generic
+  title: "Quantitative Lawvere Diagonalization: Orbit-Capacity Minimax Laws, Automorphism Collapse, and Bounded-Collision Self-Reference"
+  authors:
+    - family-names: "Maciejewski"
+      given-names: "Tom"
+      orcid: "https://orcid.org/0009-0004-5702-5302"
+  year: 2026
+  notes: "Preprint"
+  doi: "10.5281/zenodo.25213784"

@@ -1,0 +1,2 @@
+$ python3 anc/verify.py
+PASS: Quantitative Lawvere Diagonalization verification suite passed all exhaustive Lawvere-covering, orbit-capacity, automorphism-collapse, sub-cycle bounded-fiber, and conjecture checks.

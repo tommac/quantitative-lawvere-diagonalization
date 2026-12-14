@@ -1,0 +1,720 @@
+\documentclass[11pt]{amsart}
+\usepackage[margin=1.2in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,booktabs,array}
+\usepackage[colorlinks,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+\emergencystretch=1.5em
+
+\newtheorem{theorem}{Theorem}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\code}[1]{\textup{\texttt{#1}}}
+\newcommand{\us}{\_\allowbreak}
+\newcommand{\End}{\operatorname{End}}
+\newcommand{\Aut}{\operatorname{Aut}}
+\newcommand{\Sym}{\operatorname{Sym}}
+\newcommand{\Col}{\operatorname{Col}}
+\newcommand{\dH}{d_{\mathrm{Ham}}}
+\newcommand{\Rcov}{R_{\mathrm{cov}}}
+\newcommand{\DEnd}{D_{\mathrm{End}}}
+\newcommand{\DAut}{D_{\mathrm{Aut}}}
+
+\title[Quantitative Lawvere Diagonalization and Orbit-Capacity Minimax Laws]{Quantitative Lawvere Diagonalization: Orbit-Capacity Minimax Laws, Automorphism Collapse, and Bounded-Collision Self-Reference}
+\author{Tom Maciejewski}
+\address{Independent researcher, New Jersey, USA}
+\email{tommaciejewski4@gmail.com}
+\subjclass[2020]{18A15, 03B40, 94B65, 68V20}
+\keywords{Lawvere fixed-point theorem, diagonalization, Kauffman eigenforms, Hamming covering radius, bounded-fiber endomorphisms, Lean 4, formal verification}
+
+\begin{document}
+
+\begin{abstract}
+Lawvere's 1969 fixed-point theorem unifies Cantor's diagonal argument, Russell's paradox, and Turing--Godel self-reference: if $\Phi : A \to Y^A$ is weakly point-surjective, every endomorphism $\tau : Y \to Y$ admits a fixed point. On finite sets $|A| = n \ge 1$ and $|Y| = q \ge 2$, fixed-point-free maps $\tau$ force positive Hamming representation error, yet single-diagonalization $h(x) = \tau(\Phi(x)(x))$ certifies defect only $1$ out of $n$. We determine the exact quantitative power of generalized Lawvere diagonalization $h_{\tau,g}(x) = \tau(\Phi(g(x))(x))$ as $g$ varies over subfamilies of $\operatorname{End}(A)$. First, across all $n!$ automorphisms $g \in \operatorname{Aut}(A)$, an explicit majority-escape matrix traps the worst-case Hamming defect at $1$ for every $n \ge 1$, $q \ge 2$, and fixed-point-free $\tau$. Second, full endomap self-reference $g \in \operatorname{End}(A)$ restores coding-theoretic capacity: the endomap-diagonal defect $D_{\mathrm{End}}(E,\tau)$ equals the Hamming covering radius $R_{\mathrm{cov}}(E)$ pointwise for all $E \in Y^{n \times n}$ if and only if $\tau$ is a transitive $q$-cycle or $n < m_{\min}(\tau)$, where $m_{\min}(\tau)$ is the minimum cycle length of $\tau$; across all $E \in Y^{n \times n}$ and arbitrary endomorphisms $\tau : Y \to Y$, $\min_E D_{\mathrm{End}}(E,\tau) = R^*(n, m_{\min}(\tau))$. Third, for $k$-to-$1$ bounded-collision maps $\mathcal{G}_k(A)$, we prove $\min_E D_{\mathcal{G}_k}(E,\tau) \le \min(k, R^*(n, m_{\min}(\tau)))$, prove exact equality $\min_E D_{\mathcal{G}_k}(E,\tau) = k$ when $m_{\min}(\tau) > n$, establish binary Hall-capacity saturation for $k \ge n - R_{\mathrm{cov}}(E)$, and formulate two open conjectures for $2 \le m_{\min}(\tau) \le n$. Core theorems and conjecture benchmarks are machine-checked in Lean~4.35.0.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+In 1969, F.~William Lawvere~\cite{Lawvere1969} isolated the common categorical skeleton
+behind Cantor's power-set theorem, Russell's paradox, Tarski's undefinability of truth,
+and Godel's first incompleteness theorem (see Yanofsky~\cite{Yanofsky2003} and
+Soto-Andrade and Varela~\cite{SotoAndradeVarela1984} for surveys, and
+Kauffman~\cite{Kauffman2005,Kauffman2015} for reflexive domains and eigenforms). Given an
+object $A$ of codes or observers, an object $Y$ of truth values or states, and an
+evaluation (or naming) morphism $E : A \times A \to Y$, written $\Phi(a)(x) = E(a,x)$, we
+say that $\Phi : A \to Y^A$ is \emph{weakly point-surjective} if every map $h : A \to Y$
+satisfies $h(x) = \Phi(a)(x)$ for some $a \in A$ and all $x \in A$. Lawvere observed that
+weak point-surjectivity forces every endomorphism $\tau : Y \to Y$ to possess a fixed
+point (an \emph{eigenform} $\tau(y) = y$): applying representation to the diagonalized
+target $h_\tau(x) := \tau(E(x,x))$ produces $a \in A$ with
+\[
+  E(a,a) \;=\; h_\tau(a) \;=\; \tau(E(a,a)).
+\]
+Contrapositively, whenever $Y$ carries a fixed-point-free endomorphism $\tau : Y \to Y$,
+no map $\Phi : A \to Y^A$ can be weakly point-surjective.
+
+In finite combinatorics, coding theory, and bounded-resource metamathematics, $A$ and $Y$
+are finite sets of sizes $|A| = n \ge 1$ and $|Y| = q \ge 2$, and exact surjectivity onto
+$Y^A$ is trivially excluded by cardinality ($q^n > n$). The natural quantitative question
+is how closely an $n$-code $\{\Phi(a) : a \in A\} \subseteq Y^A$ can approximate arbitrary
+functions $h \in Y^A$ in Hamming distance
+\[
+  \dH(u,v) \;:=\; \bigl|\{x \in A : u(x) \neq v(x)\}\bigr|,
+\]
+and how much of the true worst-case covering radius
+\begin{equation}\label{eq:rcov}
+  \Rcov(E) \;:=\; \max_{h \in Y^A}\, \min_{a \in A}\, \dH(E_{a,\cdot}, h),
+  \qquad
+  R^*(n,q) \;:=\; \min_{E \in Y^{n \times n}} \Rcov(E),
+\end{equation}
+can be certified constructively by \emph{Lawvere diagonalization} alone.
+
+At first sight, diagonalization appears quantitatively weak in Hamming space. Because
+$h_\tau(x) = \tau(E(x,x))$ twists $E$ only along the main diagonal $\{(x,x) : x \in A\}$,
+comparing row $a$ against $h_\tau$ guarantees disagreement at the single coordinate
+$x = a$ ($E(a,a) \neq \tau(E(a,a))$), yielding $\min_a \dH(E_{a,\cdot}, h_\tau) \ge 1$
+even while $R^*(n,q) = (1 - 1/q)n - O(\sqrt{n \ln n})$ grows linearly in $n$ by the
+sphere-packing bound~\cite{Cohen1985}. Indeed, if one chooses any
+diagonal tuple $u \in Y^A$ and sets $E(a,x) = \tau(u_x)$ for all $a \neq x$ while keeping
+$E(x,x) = u_x$, then every row $a \in A$ differs from $h_\tau$ at $x = a$ alone, so
+$\min_a \dH(E_{a,\cdot}, h_\tau) = 1$.
+
+A natural attempt to repair single-diagonalization is to vary the diagonal across all
+$n!$ permutations $\pi \in \Aut(A) = \Sym(A)$, replacing $E(x,x)$ by twisted permutation
+diagonals $h_{\tau,\pi}(x) := \tau(E(\pi(x),x))$. After all, $n$ cyclic shifts already
+partition $A \times A$ into $n$ disjoint Latin-square diagonals covering every entry of
+$E$. Our first surprise is that \emph{even all $n!$ automorphisms of $A$ completely fail
+to escape Hamming defect~$1$}.
+
+More generally, for any nonempty family $\mathcal{G} \subseteq \End(A)$ of renamings
+$g : A \to A$, define the \emph{$\mathcal{G}$-diagonal Lawvere defect} of an evaluation
+matrix $E \in Y^{n \times n}$ against $\tau : Y \to Y$ by
+\begin{equation}\label{eq:dG}
+  D_{\mathcal{G}}(E,\tau) \;:=\;
+  \max_{g \in \mathcal{G}}\, \min_{a \in A}\, \dH\!\bigl(E_{a,\cdot},\, \tau \circ \Delta_g(E)\bigr),
+  \qquad
+  \bigl(\tau \circ \Delta_g(E)\bigr)(x) := \tau(E(g(x),x)).
+\end{equation}
+Writing $\DEnd(E,\tau) := D_{\End(A)}(E,\tau)$, $\DAut(E,\tau) := D_{\Aut(A)}(E,\tau)$,
+and
+\[
+  \mathcal{G}_k(A) \;:=\; \bigl\{g : A \to A \;\big|\; \forall a \in A,\; |g^{-1}(a)| \le k\bigr\}
+  \qquad (1 \le k \le n)
+\]
+for the class of $k$-to-$1$ bounded-collision self-referential renamings interpolating
+between $\mathcal{G}_1(A) = \Aut(A)$ and $\mathcal{G}_n(A) = \End(A)$, this paper proves
+four theorems and formulates two open conjectures governing the exact transition from
+$\DAut$ to $\DEnd$.
+
+\subsection*{Summary of main results}
+
+\begin{enumerate}
+  \item \textbf{Pointwise Lawvere--Covering Equivalence and Cycle-Threshold Dichotomy
+    (Theorem~\ref{thm:pointwise}):} Let $\tau : Y \to Y$ be an arbitrary endomorphism
+    (not assumed bijective) on a finite alphabet $|Y| = q \ge 2$, and let
+    $m_{\min}(\tau) \in \{1,\dots,q\}$ denote the minimum cycle length among the directed
+    cycles of $\tau$. Then the pointwise identity
+    \[
+      \DEnd(E,\tau) \;=\; \Rcov(E) \qquad \text{for all } E \in Y^{n \times n}
+    \]
+    holds \emph{if and only if} either $m_{\min}(\tau) = q$ ($\tau$ is a single
+    transitive $q$-cycle on $Y$) or $n < m_{\min}(\tau)$ (in which case both sides equal
+    $n$ for every $E$). Whenever $m_{\min}(\tau) < q$ and $n \ge m_{\min}(\tau)$, an
+    explicit invariant-subspace code satisfies
+    $\DEnd(E,\tau) = n - \lceil n / m_{\min}(\tau)\rceil < n = \Rcov(E)$. In particular,
+    at $q = 4$, $n = 2$, the fixed-point-free involution $\tau = (0\,1)(2\,3)$ strictly
+    separates $\DEnd(E,\tau) = 1$ from $\Rcov(E) = 2$, showing that Lawvere's classical
+    fixed-point-freeness condition ($m_{\min}(\tau) \ge 2$) is strictly weaker than full
+    covering equivalence.
+
+  \item \textbf{Exact Orbit-Capacity Minimax Law (Theorem~\ref{thm:minimax}):} Across all
+    evaluation matrices $E \in Y^{n \times n}$ and \emph{every} endomorphism
+    $\tau : Y \to Y$ (including non-surjective maps with pre-periodic transient tails and
+    permutations with heterogeneous cycle lengths),
+    \[
+      \min_{E \in Y^{n \times n}} \DEnd(E,\tau) \;=\; R^*\!\bigl(n,\, m_{\min}(\tau)\bigr),
+    \]
+    where $R^*(n,1) := 0$.
+
+  \item \textbf{Automorphism Collapse and Bounded-Collision Fiber Laws
+    (Theorem~\ref{thm:bounded-fiber}):}
+    \begin{itemize}
+      \item[(a)] (\emph{Automorphism collapse.}) For every $n \ge 1$, every $q \ge 2$,
+        and every fixed-point-free $\tau : Y \to Y$,
+        \[
+          \min_{E \in Y^{n \times n}} \DAut(E,\tau) \;=\; 1.
+        \]
+        Thus restricting $g$ from non-injective endomaps $\End(A)$ to all $n!$ bijections
+        $\Aut(A)$ collapses the normalized minimax diagonal defect from
+        $1 - 1/m_{\min}(\tau) - o(1)$ to $1/n \to 0$.
+      \item[(b)] (\emph{Universal $k$-collision upper bound and exact sub-cycle law.})
+        For every $1 \le k \le n$ and every $\tau : Y \to Y$, the majority-escape matrix
+        gives
+        \[
+          \min_{E \in Y^{n \times n}} D_{\mathcal{G}_k(A)}(E,\tau)
+          \;\le\; \min\!\bigl(k,\, R^*(n, m_{\min}(\tau))\bigr),
+        \]
+        with \emph{exact equality} $\min_E D_{\mathcal{G}_k(A)}(E,\tau) = k$ throughout
+        the sub-cycle regime $m_{\min}(\tau) > n$.
+      \item[(c)] (\emph{Binary Hall-capacity saturation.}) For $q = 2$ and
+        $\tau(y) = 1 - y$, every $E \in \{0,1\}^{n \times n}$ without constant columns
+        satisfies $D_{\mathcal{G}_k(A)}(E,\tau) = \Rcov(E)$ for all
+        $k \ge n - \Rcov(E)$.
+    \end{itemize}
+
+  \item \textbf{Uniform Pseudometric and Periodic Eigenform Bound
+    (Proposition~\ref{prop:metric}):} In any pseudometric space $(Y,d)$ over arbitrary
+    (possibly infinite) $A$, uniform representation defect $\varepsilon_\infty(\Phi)$
+    bounds $\inf_{y \in Y} d(y, \tau^p(y)) \le \varepsilon_\infty(\Phi)$ for all periods
+    $p \ge 1$, sharp on finite cyclic metrics.
+\end{enumerate}
+
+Section~\ref{sec:conjectures} formulates two open conjectures extending
+Theorem~\ref{thm:bounded-fiber}(b) into the surjective-column regime
+$2 \le m_{\min}(\tau) \le n$ (\textbf{Conjecture~\ref{conj:bounded-collision}}) and to
+general transitive transformation monoids $M \le \End(A)$
+(\textbf{Conjecture~\ref{conj:monoid}}), backed by exhaustive verification through all
+$376{,}992$ five-row binary codes at $n = 5$ and formal Lean~4.35.0 benchmark
+specifications in Section~\ref{sec:lean}.
+
+\section{Pseudometric and Periodic Eigenform Preliminaries}\label{sec:metric}
+
+Before specializing to finite Hamming geometry, we record the general uniform
+approximation law for Lawvere's diagonal argument and Kauffman's periodic eigenforms
+$\tau^p(y) = y$~\cite{Kauffman2015,Lawvere1973}.
+
+\begin{proposition}[Uniform pseudometric and periodic eigenform bound]\label{prop:metric}
+Let $A$ be any nonempty set, $(Y,d)$ any pseudometric space, and $\Phi : A \to Y^A$ any
+map with uniform representation defect
+\[
+  \varepsilon_\infty(\Phi) \;:=\;
+  \sup_{h : A \to Y}\, \inf_{a \in A}\, \sup_{x \in A} d\bigl(\Phi(a)(x), h(x)\bigr) \;\in\; [0,\infty].
+\]
+Then for every endomorphism $\tau : Y \to Y$ and every integer $p \ge 0$,
+\begin{equation}\label{eq:metric-lawvere}
+  \inf_{y \in Y} d\bigl(y, \tau^p(y)\bigr) \;\le\; \varepsilon_\infty(\Phi).
+\end{equation}
+In particular, if $\varepsilon_\infty(\Phi) = 0$ and $(Y,d)$ is separated ($d(x,y) = 0
+\Rightarrow x = y$), then $\tau^p$ admits an approximate fixed point sequence, and when
+the infimum in $\varepsilon_\infty(\Phi)$ is attained (weak point-surjectivity), $\tau^p$
+admits an exact fixed point $\tau^p(y) = y$ for every $p \ge 1$. Moreover,
+\eqref{eq:metric-lawvere} is sharp: on $Y = \mathbb{Z}/3\mathbb{Z}$ with discrete metric
+$d(x,y) = \mathbf{1}[x \neq y]$ and $\tau(y) = y + 1 \pmod 3$, any constant map
+$\Phi(a)(x) \equiv 0$ satisfies $\varepsilon_\infty(\Phi) = 1 = \min_{y \in Y} d(y,\tau(y))$.
+\end{proposition}
+
+\begin{proof}
+If $\varepsilon_\infty(\Phi) = \infty$, \eqref{eq:metric-lawvere} holds trivially. Assume
+$\varepsilon_\infty(\Phi) < \infty$ and fix $\delta > 0$. Define the $p$-iterated
+diagonal target $h_{\tau,p} : A \to Y$ by $h_{\tau,p}(x) := \tau^p(\Phi(x)(x))$. By
+definition of $\varepsilon_\infty(\Phi)$, there exists $a \in A$ such that
+$\sup_{x \in A} d(\Phi(a)(x), h_{\tau,p}(x)) \le \varepsilon_\infty(\Phi) + \delta$.
+Evaluating at $x = a$ and setting $y_a := \Phi(a)(a) \in Y$ yields
+\[
+  d\bigl(y_a, \tau^p(y_a)\bigr)
+  \;=\; d\bigl(\Phi(a)(a), h_{\tau,p}(a)\bigr)
+  \;\le\; \varepsilon_\infty(\Phi) + \delta.
+\]
+Letting $\delta \downarrow 0$ gives \eqref{eq:metric-lawvere}. When the infimum is
+attained at $\varepsilon_\infty(\Phi) = 0$, taking $\delta = 0$ and metric separation
+yields $\tau^p(y_a) = y_a$. Sharpness on $\mathbb{Z}/3\mathbb{Z}$ is immediate since
+$d(0, h(x)) \le 1$ for all $h$ while $d(y, y+1) = 1$ for all $y$.
+\end{proof}
+
+\section{Pointwise Lawvere--Covering Equivalence and Orbit-Capacity Minimax}\label{sec:endomap}
+
+Throughout Sections~\ref{sec:endomap}--\ref{sec:conjectures}, let $A$ and $Y$ be finite
+sets with $|A| = n \ge 1$ and $|Y| = q \ge 2$. Every functional digraph $(Y, \tau)$ of an
+arbitrary map $\tau : Y \to Y$ decomposes into one or more directed cycles together with
+possibly empty directed trees rooted on those cycles. Let $\mathcal{C}(\tau)$ denote the
+nonempty collection of directed cycles of $\tau$, and define the \emph{minimum cycle
+length}
+\[
+  m_{\min}(\tau) \;:=\; \min_{C \in \mathcal{C}(\tau)} |C| \;\in\; \{1, \dots, q\}.
+\]
+
+\begin{lemma}[Invariant-subset characterization of $m_{\min}(\tau)$]\label{lem:invariant}
+For any finite nonempty set $Y$ and any endomorphism $\tau : Y \to Y$:
+\begin{enumerate}
+  \item Every nonempty $\tau$-invariant subset $S \subseteq Y$ ($\tau(S) \subseteq S$)
+    contains at least one cycle $C \in \mathcal{C}(\tau)$, and therefore satisfies
+    $|S| \ge m_{\min}(\tau)$ and $|C| \le |\tau(S)|$.
+  \item Conversely, there exists a $\tau$-invariant subset $C_0 \subseteq Y$ of size
+    $|C_0| = m_{\min}(\tau)$ on which $\tau|_{C_0} : C_0 \to C_0$ is a single transitive
+    $m_{\min}(\tau)$-cycle.
+  \item In particular, $Y$ contains no proper nonempty $\tau$-invariant subset
+    ($\emptyset \neq S \subsetneq Y$ with $\tau(S) \subseteq S$) if and only if
+    $m_{\min}(\tau) = q$, i.e., $\tau$ is a single transitive $q$-cycle on $Y$.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) Pick any $y_0 \in S$. Because $\tau(S) \subseteq S$, the forward orbit
+$y_t := \tau^t(y_0)$ lies entirely in $S$ for all $t \ge 0$. Since $S$ is finite, there
+exist $0 \le r < s \le |S|$ with $y_r = y_s$ and $y_r, y_{r+1}, \dots, y_{s-1}$ pairwise
+distinct. Then $C := \{y_r, \dots, y_{s-1}\} \subseteq S$ belongs to $\mathcal{C}(\tau)$
+and satisfies $\tau(C) = C \subseteq \tau(S)$, so
+$m_{\min}(\tau) \le |C| \le |\tau(S)| \le |S|$.
+
+(2) Choose $C_0 \in \mathcal{C}(\tau)$ attaining $|C_0| = m_{\min}(\tau)$; by definition
+of a directed cycle, $\tau(C_0) = C_0$ and $\tau|_{C_0}$ acts transitively on $C_0$.
+
+(3) If $m_{\min}(\tau) = q$, then by~(1) every nonempty $\tau$-invariant subset $S$ has
+$|S| \ge q = |Y|$, so $S = Y$. Conversely, if $m_{\min}(\tau) < q$, the cycle $C_0$
+from~(2) satisfies $\emptyset \neq C_0 \subsetneq Y$ and $\tau(C_0) = C_0 \subseteq C_0$.
+\end{proof}
+
+We now establish the exact criterion for endomap-diagonal Lawvere defect to coincide
+pointwise with full Hamming covering radius.
+
+\begin{theorem}[Pointwise Lawvere--Covering Equivalence and Cycle-Threshold Dichotomy]\label{thm:pointwise}
+Let $|A| = n \ge 1$, $|Y| = q \ge 2$, and let $\tau : Y \to Y$ be any endomorphism with
+minimum cycle length $m := m_{\min}(\tau)$.
+\begin{enumerate}
+  \item \textbf{Sufficiency and pointwise domination:} Suppose either $m = q$ ($\tau$ is
+    a transitive $q$-cycle) or $n < m$. Then for \emph{every} evaluation matrix
+    $E \in Y^{n \times n}$ and \emph{every} target function $h \in Y^A$, there exists an
+    endomap $g \in \End(A)$ such that
+    \begin{equation}\label{eq:domination}
+      \dH(E_{a,\cdot}, h) \;\le\; \dH\!\bigl(E_{a,\cdot},\, \tau \circ \Delta_g(E)\bigr)
+      \qquad \text{for all } a \in A.
+    \end{equation}
+    Consequently, $\DEnd(E,\tau) = \Rcov(E)$ for all $E \in Y^{n \times n}$ (and when
+    $n < m$, $\DEnd(E,\tau) = \Rcov(E) = n$ for all $E \in Y^{n \times n}$).
+  \item \textbf{Necessity and explicit strict gap:} Conversely, whenever $m < q$ and
+    $n \ge m$, there exists an explicit evaluation matrix $E \in Y^{n \times n}$ satisfying
+    \begin{equation}\label{eq:strict-gap}
+      \DEnd(E,\tau) \;=\; n - \lceil n / m \rceil \;<\; n \;=\; \Rcov(E).
+    \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) Fix $E \in Y^{n \times n}$ and $h \in Y^A$. For each column $x \in A$, let
+$S_x := \{E(a,x) : a \in A\} \subseteq Y$ be its column alphabet ($1 \le |S_x| \le n$).
+We choose $g(x) \in A$ coordinate-by-coordinate as follows:
+\begin{itemize}
+  \item \emph{Case 1a:} $h(x) \in \tau(S_x)$. Pick $g(x) \in A$ such that
+    $\tau(E(g(x),x)) = h(x)$. Then for every row $a \in A$,
+    $\mathbf{1}[E(a,x) \neq \tau(E(g(x),x))] = \mathbf{1}[E(a,x) \neq h(x)]$.
+  \item \emph{Case 1b:} $h(x) \notin \tau(S_x)$. We claim that $\tau(S_x) \nsubseteq S_x$.
+    Indeed:
+    \begin{itemize}
+      \item If $m = q$, then $\tau$ is a bijection on $Y$, so $h(x) \notin \tau(S_x)$
+        implies $S_x \neq Y$; since $1 \le |S_x| < q$, Lemma~\ref{lem:invariant}(3) yields
+        $\tau(S_x) \nsubseteq S_x$.
+      \item If $n < m$, then $|S_x| \le n < m = m_{\min}(\tau)$, so
+        Lemma~\ref{lem:invariant}(1) directly forbids $\tau(S_x) \subseteq S_x$.
+    \end{itemize}
+    Thus in either regime there exists $g(x) \in A$ such that
+    $y_x := \tau(E(g(x),x)) \notin S_x$. Because $E(a,x) \in S_x$ for every $a \in A$, we
+    obtain $\mathbf{1}[E(a,x) \neq \tau(E(g(x),x))] = 1 \ge \mathbf{1}[E(a,x) \neq h(x)]$
+    for all $a \in A$.
+\end{itemize}
+Summing over $x \in A$ establishes \eqref{eq:domination} for every $a \in A$. Taking
+$\min_{a \in A}$ and then $\max_{h \in Y^A}$ gives $\Rcov(E) \le \DEnd(E,\tau)$, while
+$\DEnd(E,\tau) \le \Rcov(E)$ holds trivially because every $\tau \circ \Delta_g(E)$ lies
+in $Y^A$. Moreover, when $n < m \le q$, every column satisfies $|S_x| \le n < q$, so
+choosing $h(x) \in Y \setminus S_x$ gives $\Rcov(E) = n = \DEnd(E,\tau)$.
+
+(2) Assume $m < q$ and $n \ge m$. By Lemma~\ref{lem:invariant}(2), pick a minimal cycle
+$C_0 = \{c_0, c_1, \dots, c_{m-1}\} \subsetneq Y$ of length $m$ with $\tau(C_0) = C_0$,
+and pick an outside symbol $y_* \in Y \setminus C_0$. Define $E \in Y^{n \times n}$ by
+setting row $a_r$ to the constant vector $(c_r, \dots, c_r)$ for $0 \le r < m$ and any
+remaining $n - m$ rows to $(c_0, \dots, c_0)$. Then:
+\begin{itemize}
+  \item Every entry of $E$ lies in $C_0$, so the constant target $h^*(x) \equiv y_*$
+    disagrees with every row of $E$ at all $n$ coordinates, forcing $\Rcov(E) = n$.
+  \item Since every column of $E$ has image $S_x = C_0$ and $\tau(C_0) = C_0$, the set of
+    endomap-diagonal functions $\{\tau \circ \Delta_g(E) : g \in \End(A)\}$ is precisely
+    $C_0^A$. For any $h \in C_0^A$, the $n$ coordinates partition into $m$ color classes
+    $A_r := h^{-1}(c_r)$ ($0 \le r < m$) with $\sum_{r=0}^{m-1} |A_r| = n$. By the
+    pigeonhole principle, $\max_r |A_r| \ge \lceil n / m \rceil \ge 1$ (with equality
+    attained by any balanced vector in $C_0^A$ whose color counts are
+    $\lfloor n/m \rfloor$ and $\lceil n/m \rceil$). Since row $a_r$ agrees with $h$ on
+    $A_r$, $\min_{a \in A} \dH(E_{a,\cdot}, h) = n - \max_r |A_r| \le n - \lceil n/m \rceil$,
+    with equality on balanced vectors.
+\end{itemize}
+Hence $\DEnd(E,\tau) = n - \lceil n/m \rceil < n = \Rcov(E)$, proving \eqref{eq:strict-gap}.
+\end{proof}
+
+Theorem~\ref{thm:pointwise} shows that when $m_{\min}(\tau) < q$ and $n \ge m_{\min}(\tau)$,
+$\DEnd(E,\tau)$ can fall strictly below $\Rcov(E)$. Our second theorem determines the
+\emph{exact} global minimax value $\min_{E \in Y^{n \times n}} \DEnd(E,\tau)$ for arbitrary
+endomorphisms $\tau : Y \to Y$, showing that mixing symbols across transient tails or
+longer cycles never helps $E$ beat the covering radius of a single minimal cycle.
+
+\begin{theorem}[Exact Orbit-Capacity Minimax Law]\label{thm:minimax}
+Adopt the convention $R^*(n,1) := 0$. For every finite nonempty set $|A| = n \ge 1$, every
+finite alphabet $|Y| = q \ge 2$, and every endomorphism $\tau : Y \to Y$ with minimum cycle
+length $m := m_{\min}(\tau)$,
+\begin{equation}\label{eq:minimax}
+  \min_{E \in Y^{n \times n}} \DEnd(E,\tau) \;=\; R^*(n,m).
+\end{equation}
+\end{theorem}
+
+\begin{proof}
+\emph{Upper bound ($\le R^*(n,m)$).} By Lemma~\ref{lem:invariant}(2), select a directed
+cycle $C_0 \subseteq Y$ of $\tau$ with $|C_0| = m$. If $m = 1$, $C_0 = \{y_0\}$ is a fixed
+point of $\tau$, and the constant matrix $E(a,x) \equiv y_0$ satisfies
+$\tau \circ \Delta_g(E) \equiv y_0$ for all $g$, giving $\DEnd(E,\tau) = 0 = R^*(n,1)$.
+If $m \ge 2$, identify $C_0 \cong \{0,\dots,m-1\}$ and choose an optimal $n$-row code
+$E \in C_0^{n \times n}$ of covering radius $R^*(n,m)$ inside $C_0^A$. Because
+$\tau|_{C_0}$ is a transitive $m$-cycle on $C_0$ and all entries of $E$ lie in $C_0$,
+Theorem~\ref{thm:pointwise}(1) applied over the alphabet $C_0$ gives
+$\DEnd(E,\tau) = R_{\mathrm{cov}, C_0}(E) = R^*(n,m)$.
+
+\emph{Lower bound ($\ge R^*(n,m)$).} If $m = 1$, $R^*(n,1) = 0$ is trivial; assume
+$m \ge 2$ and let $E \in Y^{n \times n}$ be arbitrary. Partition the column set $A$ into
+the set of $\tau$-invariant columns and its complement:
+\[
+  I \;:=\; \bigl\{x \in A : \tau(S_x) \subseteq S_x\bigr\},
+  \qquad
+  J \;:=\; A \setminus I.
+\]
+\begin{itemize}
+  \item On each non-invariant column $x \in J$, there exists $b_x \in A$ such that
+    $y_x := \tau(E(b_x, x)) \notin S_x$, forcing $E(a,x) \neq y_x$ for \emph{all}
+    $a \in A$.
+  \item On each invariant column $x \in I$, Lemma~\ref{lem:invariant}(1) ensures that
+    $S_x$ contains a cycle $C_x \in \mathcal{C}(\tau)$ of length $|C_x| \ge m$, with
+    $C_x = \tau(C_x) \subseteq \tau(S_x)$. Choose an $m$-element subset
+    $T_x \subseteq C_x \subseteq \tau(S_x)$ and fix a bijection
+    $\psi_x : \{0,\dots,m-1\} \to T_x$.
+\end{itemize}
+If $I = \emptyset$, setting $g(x) := b_x$ on all $x \in A$ gives
+$\dH(E_{a,\cdot}, \tau \circ \Delta_g(E)) = n \ge R^*(n,m)$ for every $a \in A$. Otherwise,
+define a projected $n$-word code $\widehat{C} = \{\hat{c}^{(a)} : a \in A\} \subseteq
+\{0,\dots,m-1\}^A$ on $A$ by
+\[
+  \hat{c}^{(a)}(x) \;:=\;
+  \begin{cases}
+    \psi_x^{-1}(E(a,x)) & \text{if } x \in I \text{ and } E(a,x) \in T_x, \\
+    0 & \text{otherwise}.
+  \end{cases}
+\]
+Since $|\widehat{C}| \le n$ in $\{0,\dots,m-1\}^A$, by definition of $R^*(n,m)$ there
+exists a target $\hat{w} \in \{0,\dots,m-1\}^A$ such that
+\[
+  \dH(\hat{c}^{(a)}, \hat{w}) \;\ge\; R^*(n,m)
+  \qquad \text{for all } a \in A.
+\]
+Now define $g \in \End(A)$ as follows:
+\begin{itemize}
+  \item For $x \in I$: since $\psi_x(\hat{w}(x)) \in T_x \subseteq \tau(S_x)$, pick
+    $g(x) \in A$ with $\tau(E(g(x),x)) = \psi_x(\hat{w}(x))$. For every row $a \in A$, if
+    $E(a,x) = \psi_x(\hat{w}(x))$, then $E(a,x) \in T_x$ and
+    $\hat{c}^{(a)}(x) = \hat{w}(x)$; contrapositively,
+    $\hat{c}^{(a)}(x) \neq \hat{w}(x) \Rightarrow E(a,x) \neq \tau(E(g(x),x))$.
+  \item For $x \in J$: set $g(x) := b_x$. Then $\tau(E(g(x),x)) \notin S_x$, so
+    $E(a,x) \neq \tau(E(g(x),x))$ holds for every $a \in A$, dominating
+    $\mathbf{1}[\hat{c}^{(a)}(x) \neq \hat{w}(x)] \le 1$.
+\end{itemize}
+Summing over $x \in I \cup J = A$ yields, for every row $a \in A$,
+\[
+  \dH\!\bigl(E_{a,\cdot},\, \tau \circ \Delta_g(E)\bigr)
+  \;\ge\; \dH(\hat{c}^{(a)}, \hat{w})
+  \;\ge\; R^*(n,m).
+\]
+Taking $\min_{a \in A}$ gives $\DEnd(E,\tau) \ge R^*(n,m)$, completing the proof.
+\end{proof}
+
+\section{Automorphism Collapse and Bounded-Collision Self-Reference}\label{sec:bounded}
+
+Theorem~\ref{thm:minimax} shows that full endomap self-reference $\End(A)$ forces Hamming
+defect $R^*(n, m_{\min}(\tau)) = \Theta(n)$ whenever $m_{\min}(\tau) \ge 2$. We now prove
+that this linear growth depends entirely on \emph{many-to-one fiber collisions} in
+$g : A \to A$.
+
+\begin{theorem}[Automorphism Collapse and Bounded-Collision Fiber Laws]\label{thm:bounded-fiber}
+Let $|A| = n \ge 1$, $|Y| = q \ge 2$, and let $\tau : Y \to Y$ be any endomorphism with
+$m := m_{\min}(\tau) \ge 2$ (equivalently, $\tau$ is fixed-point-free).
+\begin{enumerate}
+  \item \textbf{Universal $k$-collision upper bound:} Pick any $y_0 \in Y$ and define the
+    \emph{majority-escape matrix} $E^{\mathrm{maj}} \in Y^{n \times n}$ by fixing one
+    distinguished row $a_* \in A$ with $E^{\mathrm{maj}}(a_*, x) := \tau(y_0)$ for all
+    $x \in A$, and setting $E^{\mathrm{maj}}(a, x) := y_0$ for all $a \neq a_*$ and
+    $x \in A$. Then for every $1 \le k \le n$ and every $g \in \mathcal{G}_k(A)$,
+    \begin{equation}\label{eq:maj-bound}
+      \dH\!\bigl(E^{\mathrm{maj}}_{a_*,\cdot},\, \tau \circ \Delta_g(E^{\mathrm{maj}})\bigr)
+      \;=\; |g^{-1}(a_*)| \;\le\; k.
+    \end{equation}
+    Combining \eqref{eq:maj-bound} with Theorem~\ref{thm:minimax} (since
+    $\mathcal{G}_k(A) \subseteq \End(A)$) yields
+    \begin{equation}\label{eq:upper-min}
+      \min_{E \in Y^{n \times n}} D_{\mathcal{G}_k(A)}(E,\tau)
+      \;\le\; \min\!\bigl(k,\, R^*(n,m)\bigr).
+    \end{equation}
+  \item \textbf{Automorphism Collapse ($k = 1$):} For $\mathcal{G}_1(A) = \Aut(A)$,
+    \[
+      \min_{E \in Y^{n \times n}} \DAut(E,\tau) \;=\; 1
+      \qquad \text{for all } n \ge 1 \text{ and all fixed-point-free } \tau : Y \to Y.
+    \]
+  \item \textbf{Exact Sub-Cycle Bounded-Fiber Law ($m > n$):} Whenever $m_{\min}(\tau) > n$,
+    every matrix $E \in Y^{n \times n}$ satisfies $D_{\mathcal{G}_k(A)}(E,\tau) \ge k$ for
+    all $1 \le k \le n$, and hence
+    \begin{equation}\label{eq:subcycle-k}
+      \min_{E \in Y^{n \times n}} D_{\mathcal{G}_k(A)}(E,\tau) \;=\; k
+      \qquad (1 \le k \le n,\; m_{\min}(\tau) > n).
+    \end{equation}
+  \item \textbf{Binary Hall-Capacity Saturation ($q = 2$):} Let $Y = \{0,1\}$ and
+    $\tau(y) = 1 - y$. If $E \in \{0,1\}^{n \times n}$ has no constant columns
+    ($S_x = \{0,1\}$ for all $x \in A$), then for every integer
+    $k \ge n - \Rcov(E)$ (with $1 \le k \le n$),
+    \begin{equation}\label{eq:hall-sat}
+      D_{\mathcal{G}_k(A)}(E,\tau) \;=\; \Rcov(E).
+    \end{equation}
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+(1) Let $y_1 := \tau(y_0)$ and $y_2 := \tau(y_1)$. Because $\tau$ is fixed-point-free,
+$y_2 \neq y_1$. For any $g \in \mathcal{G}_k(A)$ and any $x \in A$:
+\begin{itemize}
+  \item if $g(x) \neq a_*$, then $E^{\mathrm{maj}}(g(x),x) = y_0$, so
+    $\tau(E^{\mathrm{maj}}(g(x),x)) = \tau(y_0) = y_1 = E^{\mathrm{maj}}(a_*,x)$;
+  \item if $g(x) = a_*$, then $E^{\mathrm{maj}}(g(x),x) = y_1$, so
+    $\tau(E^{\mathrm{maj}}(g(x),x)) = y_2 \neq y_1 = E^{\mathrm{maj}}(a_*,x)$.
+\end{itemize}
+Thus row $a_*$ disagrees with $\tau \circ \Delta_g(E^{\mathrm{maj}})$ solely on
+$g^{-1}(a_*)$, giving \eqref{eq:maj-bound}. Since $D_{\mathcal{G}_k(A)}(E,\tau) \le
+\DEnd(E,\tau)$, taking the minimum of $D_{\mathcal{G}_k(A)}(E^{\mathrm{maj}},\tau) \le k$
+and the optimal orbit-code construction of Theorem~\ref{thm:minimax} yields
+\eqref{eq:upper-min}.
+
+(2) Setting $k = 1$ in~(1) gives $\DAut(E^{\mathrm{maj}},\tau) \le 1$. Conversely, for
+$g = \mathrm{id}_A \in \Aut(A)$ and \emph{any} $E \in Y^{n \times n}$, every row $a \in A$
+satisfies $E(a,a) \neq \tau(E(a,a))$, so
+$\dH(E_{a,\cdot}, \tau \circ \Delta_{\mathrm{id}_A}(E)) \ge 1$ and $\DAut(E,\tau) \ge 1$.
+
+(3) Assume $m_{\min}(\tau) > n$. If $k = 1$, part~(2) already gives
+$D_{\mathcal{G}_1(A)}(E,\tau) \ge 1$; assume $2 \le k \le n$. For each column $x \in A$,
+$|S_x| \le n < m_{\min}(\tau)$, so by Lemma~\ref{lem:invariant}(1) there exists $b_x \in A$
+such that $\tau(E(b_x, x)) \notin S_x$. Fix any $k$-element subset $K \subseteq A$
+($|K| = k$). On $K$, the partial assignment $x \mapsto b_x$ has total domain size $k$, so
+every fiber $a \in A$ receives $f_0(a) := |\{x \in K : b_x = a\}| \le k$ elements, and
+$\sum_{a \in A} (k - f_0(a)) = nk - k = k(n-1) \ge n - k = |A \setminus K|$. Consequently,
+we can extend $x \mapsto b_x$ ($x \in K$) to a full map $g \in \mathcal{G}_k(A)$ (explicitly:
+if $f_0(a) \le k - 1$ for all $a \in A$, set $g(x) = x$ on $A \setminus K$; if some unique
+$a_* \in A$ has $f_0(a_*) = k$, then $f_0(a) = 0$ for all $a \neq a_*$, so picking any
+$a_{\mathrm{alt}} \neq a_*$ and setting $g(x) = a_{\mathrm{alt}}$ for $x = a_* \notin K$
+and $g(x) = x$ otherwise gives $|g^{-1}(a_*)| = k$, $|g^{-1}(a_{\mathrm{alt}})| \le 2 \le k$,
+and $|g^{-1}(a)| \le 1$ for all other $a$). On every column $x \in K$,
+$\tau(E(g(x),x)) = \tau(E(b_x,x)) \notin S_x$, forcing disagreement with \emph{every} row
+$a \in A$. Hence $\dH(E_{a,\cdot}, \tau \circ \Delta_g(E)) \ge |K| = k$ for all $a \in A$.
+Matching \eqref{eq:upper-min} (noting $R^*(n,m) = n \ge k$ when $m > n$) proves
+\eqref{eq:subcycle-k}.
+
+(4) Let $q = 2$, $\tau(y) = 1 - y$, $d := \Rcov(E)$, and $k \ge \max(1, n - d)$. Pick
+$h^* \in \{0,1\}^A$ attaining $\min_{a \in A} \dH(E_{a,\cdot}, h^*) = d$. For each column
+$x \in A$, let $C_x := \{a \in A : 1 - E(a,x) = h^*(x)\} = \{a \in A : E(a,x) \neq h^*(x)\}$.
+Because no column of $E$ is constant, $|C_x| \ge 1$ for every $x \in A$. By Hall's
+marriage theorem with uniform vertex capacity $k$ (replacing each row $a \in A$ by $k$
+clones), there exists $g \in \mathcal{G}_k(A)$ with $g(x) \in C_x$ for all $x \in A$
+(which yields $\tau \circ \Delta_g(E) = h^*$) unless there is a nonempty column subset
+$J \subseteq A$ whose neighborhood $U := \bigcup_{x \in J} C_x \subseteq A$ violates
+$k |U| \ge |J|$, i.e., satisfies $k |U| \le |J| - 1$.
+
+Suppose for contradiction that such a failing subset $J$ exists. Since $|C_x| \ge 1$ and
+$J \neq \emptyset$, $|U| \ge 1$, so $|J| \ge k |U| + 1 \ge k + 1$. On the other hand,
+$k |U| \le |J| - 1 \le n - 1$ implies $|U| \le \lfloor (n-1)/k \rfloor \le n - 1 < n$, so
+there exists at least one row $a_0 \in A \setminus U$. By definition of $U$, $a_0 \notin C_x$
+for every $x \in J$, which means $E(a_0, x) = h^*(x)$ on \emph{all} $|J|$ coordinates of $J$!
+Therefore
+\[
+  d \;\le\; \dH(E_{a_0,\cdot}, h^*) \;\le\; n - |J| \;\le\; n - (k + 1),
+\]
+contradicting $k \ge n - d$. Thus Hall's capacity condition holds, $h^* = \tau \circ \Delta_g(E)$
+for some $g \in \mathcal{G}_k(A)$, and $D_{\mathcal{G}_k(A)}(E,\tau) = \Rcov(E)$.
+\end{proof}
+
+\section{Open Conjectures in Quantitative Lawvere Reflexivity}\label{sec:conjectures}
+
+Theorem~\ref{thm:bounded-fiber} settles the minimax value
+$\min_{E \in Y^{n \times n}} D_{\mathcal{G}_k(A)}(E,\tau)$ completely at the boundary cases
+$k = 1$ (automorphisms, value~$1$), $k = n$ (all endomaps, value~$R^*(n,m_{\min}(\tau))$),
+and throughout the sub-cycle regime $m_{\min}(\tau) > n$ (value~$k$ for all $1 \le k \le n$).
+In the remaining \emph{surjective-column regime} $2 \le m_{\min}(\tau) \le n$ with
+$2 \le k < n - R^*(n, m_{\min}(\tau))$, an evaluation matrix $E$ can make every column
+surjective ($S_x = Y$, eliminating escaping column entries) while Hall's capacity threshold
+$k \ge n - \Rcov(E)$ does not apply directly. Nevertheless, duplicating the escape row of
+$E^{\mathrm{maj}}$ $r \ge 2$ times increases the adversary's total escape capacity from
+$k$ to $rk$, creating a structural tension between escaping majority rows and covering the
+entire space $Y^n$. Exhaustive search across all $n$-row codes for small parameters
+(Table~\ref{tab:bounded}) supports the following exact minimax conjecture across all
+parameters.
+
+\begin{conjecture}[Bounded-Collision Lawvere Minimax Conjecture]\label{conj:bounded-collision}
+For all integers $n \ge 1$, $q \ge 2$, $1 \le k \le n$, and every endomorphism
+$\tau : Y \to Y$ on $|Y| = q$ with minimum cycle length $m := m_{\min}(\tau)$,
+\begin{equation}\label{eq:conj1}
+  \min_{E \in Y^{n \times n}} D_{\mathcal{G}_k(A)}(E,\tau)
+  \;=\;
+  \begin{cases}
+    0 & \text{if } m = 1, \\
+    \min\!\bigl(k,\, R^*(n,m)\bigr) & \text{if } m \ge 2.
+  \end{cases}
+\end{equation}
+\end{conjecture}
+
+\begin{remark}[First open critical test case]
+At $n = 5$, $q = 2$, $\tau(y) = 1 - y$, we have $R^*(5,2) = 2$ (since $5(1+5) = 30 < 32$),
+and exhaustive verification over all $\binom{35}{4} = 52{,}360$ symmetry-reduced five-row
+binary codes in \code{anc/verify.py} confirms $\min_E D_{\mathcal{G}_2}(E,\tau) = 2 =
+\min(2, R^*(5,2))$ (even though $k = 2 < 3 = n - R^*(5,2)$, strictly below the Hall
+threshold of Theorem~\ref{thm:bounded-fiber}(4)). The first binary case with $R^*(n,2) = 3$
+and $k = 2 < R^*(n,2)$ occurs at $n \in \{7, 8, 9\}$ (by sphere packing,
+$9(1 + 9 + 36) = 414 < 512$ guarantees $R^*(9,2) \ge 3$), where
+Conjecture~\ref{conj:bounded-collision} predicts that no $9 \times 9$ binary matrix can
+achieve $D_{\mathcal{G}_2}(E,\neg) \le 1$.
+\end{remark}
+
+A second open direction replaces the full fiber-bounded set $\mathcal{G}_k(A)$ (which is not
+closed under composition for $2 \le k \le n - 1$) by an arbitrary \emph{transformation
+submonoid} $M \le \End(A)$.
+
+\begin{conjecture}[Transformation-Monoid Fiber-Rank Conjecture]\label{conj:monoid}
+Let $M \le \End(A)$ be any submonoid acting transitively on $A$ ($\forall x,y \in A,\
+\exists g \in M,\ g(x) = y$), and let
+\[
+  k(M) \;:=\; \max_{g \in M}\, \max_{a \in A}\, |g^{-1}(a)| \;\in\; \{1, \dots, n\}
+\]
+denote the maximum fiber multiplicity of $M$. Then for every transitive $q$-cycle
+$\tau : Y \to Y$ ($q \ge 2$),
+\[
+  \min_{E \in Y^{n \times n}} D_M(E,\tau) \;=\; \min\!\bigl(k(M),\, R^*(n,q)\bigr).
+\]
+\end{conjecture}
+
+Note that any submonoid $M \le \End(A)$ with $k(M) = 1$ consists purely of permutations
+($M \le \Aut(A)$), for which Theorem~\ref{thm:bounded-fiber}(2) and
+$\mathrm{id}_A \in M$ already prove $\min_E D_M(E,\tau) = 1 = \min(1, R^*(n,q))$!
+At the opposite extreme, if $M$ acts transitively and contains any constant map
+($k(M) = n$), then $M$ contains all $n$ constant maps $g_a(x) \equiv a$; remark that $n$
+constant maps alone do not generate $\End(A)$, making Conjecture~\ref{conj:monoid} genuinely
+nontrivial even at $k(M) = n$ for proper submonoids of $\End(A)$!
+
+\begin{table}[ht]
+\centering
+\caption{Exact minimax values $\min_{E \in Y^{n \times n}} D_{\mathcal{G}_k}(E,\tau)$ verified
+exhaustively by \code{anc/verify.py}.}\label{tab:bounded}
+\begin{tabular}{cccccc}
+\toprule
+$n$ & $q$ & $\tau$ cycle structure & $m_{\min}(\tau)$ & $R^*(n, m_{\min})$ &
+  $(\min_E D_{\mathcal{G}_k})_{k=1,\dots,n}$ \\
+\midrule
+$2$ & $3$ & $(0\,1\,2)$ & $3$ & $2$ & $(1, 2)$ \\
+$2$ & $4$ & $(0\,1)(2\,3)$ & $2$ & $1$ & $(1, 1)$ \\
+$2$ & $4$ & $(0\,1\,2\,3)$ & $4$ & $2$ & $(1, 2)$ \\
+$3$ & $3$ & $(0\,1\,2)$ & $3$ & $2$ & $(1, 2, 2)$ \\
+$3$ & $4$ & $(0\,1\,2\,3)$ & $4$ & $3$ & $(1, 2, 3)$ \\
+$5$ & $2$ & $(0\,1)$ & $2$ & $2$ & $(1, 2, 2, 2, 2)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Zero-Dependency Lean 4.35.0 Formalization and Trusted Base}\label{sec:lean}
+
+All core theorems and formal conjecture statements are formalized in
+\code{anc/lean/} (package \code{LawvereQuant}, pinned to \code{leanprover/lean4:v4.35.0},
+using Lean~4 core \code{Init} only with zero external dependencies). Running
+\code{lake build} and \code{lake env lean AxiomAudit.lean} verifies that all 22 audited
+theorems use no axioms beyond Lean's standard kernel axioms
+(\code{propext}, \code{Classical.choice}, \code{Quot.sound}), with the four general
+categorical and pseudometric theorems (\code{lawvere\_fixed\_point},
+\code{lawvere\_periodic\_eigenform}, \code{no\_weak\_surjection\_of\_period\_free}, and
+\code{approx\_lawvere\_uniform\_defect}) depending on \emph{zero} axioms.
+
+Table~\ref{tab:lean} maps the 22 machine-checked Lean~4.35.0 theorems and formal conjectures
+to their declarations (covering Proposition~\ref{prop:metric}, transitive-cycle pointwise
+domination and the invariant-subspace strict drop $< n$ in Theorem~\ref{thm:pointwise},
+the $q = 4$ cycle-versus-involution separation, universal $k$-collision upper bound,
+Automorphism Collapse, and exact sub-cycle lower bound $\ge k$ in
+Theorem~\ref{thm:bounded-fiber}(1)--(3), and the $k \in \{1, n\}$ cases of
+Conjecture~\ref{conj:bounded-collision}). The functional-digraph cycle decomposition for
+general non-bijective maps (Lemma~\ref{lem:invariant}, Theorem~\ref{thm:minimax}) and the
+Hall marriage capacity reduction (Theorem~\ref{thm:bounded-fiber}(4)) are written arguments in
+Sections~\ref{sec:endomap}--\ref{sec:bounded}, cross-checked exhaustively in \code{anc/verify.py}.
+A reader auditing the machine-checked guarantees need only inspect the
+trusted definitions \code{WeaklyPointSurjective}, \code{NatPseudometric},
+\code{hammingDist}, \code{diagTwist}, \code{BoundedFiber}, \code{NoProperInvariant}, and
+\code{BoundedCollisionLawvereConjecture}.
+
+\begin{table}[ht]
+\centering
+\caption{Correspondence between mathematical results and Lean~4.35.0 declarations in
+\code{LawvereQuant}.}\label{tab:lean}
+\small
+\begin{tabular}{p{0.44\textwidth}p{0.49\textwidth}}
+\toprule
+Mathematical statement & Lean~4 declaration (\code{LawvereQuant.*}) \\
+\midrule
+Classical Lawvere \& periodic $p$-eigenforms & \code{lawvere\us fixed\us point}, \code{lawvere\us periodic\us eigenform} \\
+Proposition~\ref{prop:metric} (pseudometric + sharpness) & \code{approx\us lawvere\us uniform\us defect}, \code{approx\us lawvere\us sharp\us fin3} \\
+Hamming metric axioms on $\mathrm{Fin}\,n \to \mathrm{Fin}\,q$ & \code{hammingDist\us self}, \code{hammingDist\us symm}, \code{hammingDist\us triangle} \\
+Theorem~\ref{thm:pointwise}(1) (pointwise domination) & \code{pointwise\us endomap\us dominates\us target} \\
+Theorem~\ref{thm:pointwise}(2) (invariant-subspace gap) & \code{proper\us invariant\us strict\us gap} \\
+$q = 4$ cycle vs.\ involution separation & \code{q4\us cycle\us vs\us involution\us separation} \\
+Theorem~\ref{thm:bounded-fiber}(1) ($k$-collision upper bound) & \code{bounded\us fiber\us upper\us bound} \\
+Theorem~\ref{thm:bounded-fiber}(2) (Automorphism Collapse) & \code{automorphism\us collapse\us exact\us one} \\
+Theorem~\ref{thm:bounded-fiber}(3) (sub-cycle exact $k$ bound) & \code{subcycle\us bounded\us fiber\us lower\us bound} \\
+Conjectures~\ref{conj:bounded-collision}--\ref{conj:monoid} \& boundary proofs & \code{BoundedCollisionLawvereConjecture}, \code{boundedCollisionConjecture\us holds\us at\us kn} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{9}
+
+\bibitem{Cohen1985}
+G.~D.~Cohen, M.~G.~Karpovsky, H.~F.~Mattson, and J.~R.~Schatz,
+\emph{Covering radius---survey and recent results},
+IEEE Transactions on Information Theory \textbf{31} (1985), no.~3, 328--343,
+doi:10.1109/TIT.1985.1057043.
+
+\bibitem{Kauffman2005}
+L.~H.~Kauffman,
+\emph{Eigenform},
+Kybernetes \textbf{34} (2005), no.~1/2, 129--150,
+doi:10.1108/03684920510575780.
+
+\bibitem{Kauffman2015}
+L.~H.~Kauffman,
+\emph{Self-reference, biologic and the structure of reproduction},
+Progress in Biophysics and Molecular Biology \textbf{119} (2015), no.~3, 382--409,
+doi:10.1016/j.pbiomolbio.2015.06.015.
+
+\bibitem{Lawvere1969}
+F.~W.~Lawvere,
+\emph{Diagonal arguments and cartesian closed categories},
+in \emph{Category Theory, Homology Theory and their Applications II},
+Lecture Notes in Mathematics, vol.~92, Springer, Berlin, 1969, pp.~134--145,
+doi:10.1007/BFb0080769.
+
+\bibitem{Lawvere1973}
+F.~W.~Lawvere,
+\emph{Metric spaces, generalized logic, and closed categories},
+Rendiconti del Seminario Matematico e Fisico di Milano \textbf{43} (1973), 135--166,
+doi:10.1007/BF02924844.
+
+\bibitem{SotoAndradeVarela1984}
+J.~Soto-Andrade and F.~J.~Varela,
+\emph{Self-reference and fixed points: A discussion and an extension of Lawvere's Theorem},
+Acta Applicandae Mathematicae \textbf{2} (1984), no.~1, 1--19,
+doi:10.1007/BF01405490.
+
+\bibitem{Yanofsky2003}
+N.~S.~Yanofsky,
+\emph{A Universal Approach to Self-Referential Paradoxes, Incompleteness and Fixed Points},
+Bulletin of Symbolic Logic \textbf{9} (2003), no.~3, 362--386,
+doi:10.2178/bsl/1058448677.
+
+\end{thebibliography}
+
+\end{document}

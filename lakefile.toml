@@ -1,0 +1,7 @@
+name = "LawvereQuant"
+version = "1.0.0"
+srcDir = "anc/lean"
+defaultTargets = ["LawvereQuant"]
+
+[[lean_lib]]
+name = "LawvereQuant"
